@@ -1,0 +1,95 @@
+import json
+import os
+from datetime import datetime
+from typing import List, Dict, Optional
+
+class Note:
+    def __init__(self, title: str, content: str, category: str, priority: int, date: str = None):
+        self.title = title
+        self.content = content
+        self.category = category
+        self.priority = priority
+        self.date = date or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    def to_dict(self) -> Dict:
+        return {
+            "title": self.title,
+            "content": self.content,
+            "category": self.category,
+            "priority": self.priority,
+            "date": self.date
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict) -> 'Note':
+        return cls(
+            title=data["title"],
+            content=data["content"],
+            category=data["category"],
+            priority=data["priority"],
+            date=data["date"]
+        )
+
+class NoteManager:
+    DATA_DIR = "data"
+    DATA_FILE = os.path.join(DATA_DIR, "notes.json")
+
+    def __init__(self):
+        self.notes: List[Note] = []
+        self.load_notes()
+
+    def _ensure_data_dir(self):
+        if not os.path.exists(self.DATA_DIR):
+            os.makedirs(self.DATA_DIR)
+
+    def add_note(self, title: str, content: str, category: str, priority: int) -> bool:
+        note = Note(title, content, category, priority)
+        self.notes.append(note)
+        self.save_notes()
+        return True
+
+    def delete_note(self, index: int) -> bool:
+        if 0 <= index < len(self.notes):
+            self.notes.pop(index)
+            self.save_notes()
+            return True
+        return False
+
+    def edit_note(self, index: int, title: str, content: str, category: str, priority: int) -> bool:
+        if 0 <= index < len(self.notes):
+            self.notes[index] = Note(title, content, category, priority)
+            self.save_notes()
+            return True
+        return False
+
+    def filter_notes(self, category: str = None, priority: int = None, search_text: str = None) -> List[Note]:
+        filtered = self.notes.copy()
+        if category and category != "Все":
+            filtered = [n for n in filtered if n.category == category]
+        if priority is not None and priority > 0:
+            filtered = [n for n in filtered if n.priority == priority]
+        if search_text:
+            search_lower = search_text.lower()
+            filtered = [n for n in filtered if search_lower in n.title.lower() or search_lower in n.content.lower()]
+        return filtered
+
+    def get_categories(self) -> List[str]:
+        categories = list(set(n.category for n in self.notes))
+        return ["Все"] + sorted(categories)
+
+    def save_notes(self):
+        self._ensure_data_dir()
+        with open(self.DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump([note.to_dict() for note in self.notes], f, ensure_ascii=False, indent=2)
+
+    def load_notes(self):
+        self._ensure_data_dir()
+        if os.path.exists(self.DATA_FILE):
+            try:
+                with open(self.DATA_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    self.notes = [Note.from_dict(item) for item in data]
+            except (json.JSONDecodeError, KeyError):
+                self.notes = []
+        else:
+            self.notes = []
