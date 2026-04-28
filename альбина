@@ -1,0 +1,736 @@
+import json
+import os
+import random
+from typing import List, Dict, Optional
+from datetime import datetime
+
+class Quote:
+    def __init__(self, text: str, author: str, topic: str, date_added: str = None):
+        self.text = text
+        self.author = author
+        self.topic = topic
+        self.date_added = date_added or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    
+    def to_dict(self) -> Dict:
+        return {
+            "text": self.text,
+            "author": self.author,
+            "topic": self.topic,
+            "date_added": self.date_added
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict) -> 'Quote':
+        return cls(
+            text=data["text"],
+            author=data["author"],
+            topic=data["topic"],
+            date_added=data.get("date_added")
+        )
+
+class QuoteManager:
+    DATA_DIR = "data"
+    QUOTES_FILE = os.path.join(DATA_DIR, "quotes.json")
+    HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
+    
+    # Предопределённые цитаты
+    DEFAULT_QUOTES = [
+        {"text": "Будьте тем изменением, которое хотите видеть в мире.", "author": "Махатма Ганди", "topic": "Мотивация"},
+        {"text": "Жизнь - это то, что с тобой происходит, пока ты строишь планы.", "author": "Джон Леннон", "topic": "Жизнь"},
+        {"text": "Успех - это способность идти от неудачи к неудаче, не теряя энтузиазма.", "author": "Уинстон Черчилль", "topic": "Успех"},
+        {"text": "Сложнее всего начать действовать, остальное зависит от упорства.", "author": "Амелия Эрхарт", "topic": "Мотивация"},
+        {"text": "Образование - это самое мощное оружие, которое вы можете использовать, чтобы изменить мир.", "author": "Нельсон Мандела", "topic": "Образование"},
+        {"text": "Лучший способ предсказать будущее - создать его.", "author": "Питер Друкер", "topic": "Будущее"},
+        {"text": "Не судите о каждом дне по собранному урожаю, а по посеянным семенам.", "author": "Роберт Льюис Стивенсон", "topic": "Жизнь"},
+        {"text": "Будьте собой; все остальные роли уже заняты.", "author": "Оскар Уайльд", "topic": "Саморазвитие"},
+        {"text": "Ваше время ограничено, не тратьте его, живя чужой жизнью.", "author": "Стив Джобс", "topic": "Мотивация"},
+        {"text": "Чем больше вы читаете, тем больше вещей вы будете знать.", "author": "Доктор Сьюз", "topic": "Образование"},
+    ]
+    
+    def __init__(self):
+        self.quotes: List[Quote] = []
+        self.history: List[Dict] = []
+        self.load_quotes()
+        self.load_history()
+    
+    def _ensure_data_dir(self):
+        if not os.path.exists(self.DATA_DIR):
+            os.makedirs(self.DATA_DIR)
+    
+    def add_quote(self, text: str, author: str, topic: str) -> bool:
+        """Добавление новой цитаты"""
+        quote = Quote(text, author, topic)
+        self.quotes.append(quote)
+        self.save_quotes()
+        return True
+    
+    def delete_quote(self, index: int) -> bool:
+        """Удаление цитаты по индексу"""
+        if 0 <= index < len(self.quotes):
+            self.quotes.pop(index)
+            self.save_quotes()
+            return True
+        return False
+    
+    def get_random_quote(self) -> Optional[Quote]:
+        """Получение случайной цитаты"""
+        if self.quotes:
+            quote = random.choice(self.quotes)
+            # Сохраняем в историю
+            self.add_to_history(quote)
+            return quote
+        return None
+    
+    def add_to_history(self, quote: Quote):
+        """Добавление цитаты в историю"""
+        history_entry = {
+            "text": quote.text,
+            "author": quote.author,
+            "topic": quote.topic,
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        self.history.append(history_entry)
+        self.save_history()
+    
+    def get_history(self) -> List[Dict]:
+        """Получение всей истории"""
+        return self.history.copy()
+    
+    def clear_history(self) -> bool:
+        """Очистка истории"""
+        self.history = []
+        self.save_history()
+        return True
+    
+    def get_authors(self) -> List[str]:
+        """Получение списка всех авторов"""
+        authors = list(set(q.author for q in self.quotes))
+        return ["Все авторы"] + sorted(authors)
+    
+    def get_topics(self) -> List[str]:
+        """Получение списка всех тем"""
+        topics = list(set(q.topic for q in self.quotes))
+        return ["Все темы"] + sorted(topics)
+    
+    def filter_quotes(self, author: str = None, topic: str = None) -> List[Quote]:
+        """Фильтрация цитат по автору и теме"""
+        filtered = self.quotes.copy()
+        
+        if author and author != "Все авторы":
+            filtered = [q for q in filtered if q.author == author]
+        
+        if topic and topic != "Все темы":
+            filtered = [q for q in filtered if q.topic == topic]
+        
+        return filtered
+    
+    def search_quotes(self, search_text: str) -> List[Quote]:
+        """Поиск цитат по тексту"""
+        if not search_text:
+            return self.quotes
+        search_lower = search_text.lower()
+        return [q for q in self.quotes if search_lower in q.text.lower()]
+    
+    def save_quotes(self):
+        """Сохранение цитат в JSON"""
+        self._ensure_data_dir()
+        with open(self.QUOTES_FILE, "w", encoding="utf-8") as f:
+            json.dump([quote.to_dict() for quote in self.quotes], f, ensure_ascii=False, indent=2)
+    
+    def load_quotes(self):
+        """Загрузка цитат из JSON"""
+        self._ensure_data_dir()
+        if os.path.exists(self.QUOTES_FILE):
+            try:
+                with open(self.QUOTES_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    self.quotes = [Quote.from_dict(item) for item in data]
+            except (json.JSONDecodeError, KeyError):
+                self.quotes = [Quote.from_dict(q) for q in self.DEFAULT_QUOTES]
+        else:
+            self.quotes = [Quote.from_dict(q) for q in self.DEFAULT_QUOTES]
+    
+    def save_history(self):
+        """Сохранение истории в JSON"""
+        self._ensure_data_dir()
+        with open(self.HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(self.history, f, ensure_ascii=False, indent=2)
+    
+    def load_history(self):
+        """Загрузка истории из JSON"""
+        self._ensure_data_dir()
+        if os.path.exists(self.HISTORY_FILE):
+            try:
+                with open(self.HISTORY_FILE, "r", encoding="utf-8") as f:
+                    self.history = json.load(f)
+            except json.JSONDecodeError:
+                self.history = []
+        else:
+            self.history = []
+def validate_quote_text(text: str) -> tuple:
+    """Проверка текста цитаты"""
+    if not text or not text.strip():
+        return False, "Текст цитаты не может быть пустым"
+    if len(text) > 500:
+        return False, "Текст цитаты не должен превышать 500 символов"
+    if len(text) < 5:
+        return False, "Текст цитаты слишком короткий (минимум 5 символов)"
+    return True, ""
+
+def validate_author(author: str) -> tuple:
+    """Проверка автора"""
+    if not author or not author.strip():
+        return False, "Имя автора не может быть пустым"
+    if len(author) > 100:
+        return False, "Имя автора не должно превышать 100 символов"
+    if len(author) < 2:
+        return False, "Имя автора слишком короткое (минимум 2 символа)"
+    return True, ""
+
+def validate_topic(topic: str) -> tuple:
+    """Проверка темы"""
+    if not topic or not topic.strip():
+        return False, "Тема не может быть пустой"
+    if len(topic) > 50:
+        return False, "Тема не должна превышать 50 символов"
+    if len(topic) < 2:
+        return False, "Тема слишком короткая (минимум 2 символа)"
+    return True, ""
+import tkinter as tk
+from tkinter import ttk, messagebox
+from quote_manager import QuoteManager
+from validators import validate_quote_text, validate_author, validate_topic
+
+class QuoteGeneratorApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Генератор случайных цитат")
+        self.root.geometry("1000x750")
+        self.root.configure(bg="#2c3e50")
+        
+        self.manager = QuoteManager()
+        self.current_author_filter = tk.StringVar(value="Все авторы")
+        self.current_topic_filter = tk.StringVar(value="Все темы")
+        
+        self.setup_ui()
+        self.update_quote_display()
+        self.refresh_history_list()
+        self.refresh_quotes_list()
+        self.update_filters()
+    
+    def setup_ui(self):
+        # Стили
+        style = ttk.Style()
+        style.theme_use('clam')
+        style.configure("Title.TLabel", font=("Arial", 16, "bold"), foreground="#ecf0f1", background="#2c3e50")
+        style.configure("Quote.TLabel", font=("Arial", 14, "italic"), foreground="#ecf0f1", background="#2c3e50", wraplength=800)
+        style.configure("Author.TLabel", font=("Arial", 12), foreground="#bdc3c7", background="#2c3e50")
+        
+        # Основной контейнер
+        main_frame = ttk.Frame(self.root, padding="15")
+        main_frame.pack(fill="both", expand=True)
+        
+        # Заголовок
+        title_label = ttk.Label(main_frame, text="🎭 Генератор случайных цитат", style="Title.TLabel")
+        title_label.pack(pady=(0, 20))
+        
+        # Верхняя панель - генерация цитаты
+        generate_frame = ttk.Frame(main_frame)
+        generate_frame.pack(fill="x", pady=(0, 20))
+        
+        self.quote_label = ttk.Label(generate_frame, text="Нажмите кнопку, чтобы получить вдохновение!", 
+                                      style="Quote.TLabel", justify="center")
+        self.quote_label.pack(pady=10)
+        
+        self.author_label = ttk.Label(generate_frame, text="", style="Author.TLabel")
+        self.author_label.pack()
+        
+        self.generate_btn = ttk.Button(generate_frame, text="✨ Сгенерировать цитату ✨", 
+                                        command=self.generate_quote, style="Accent.TButton")
+        self.generate_btn.pack(pady=10)
+        
+        # Панель добавления новой цитаты
+        add_frame = ttk.LabelFrame(main_frame, text="➕ Добавить новую цитату", padding="10")
+        add_frame.pack(fill="x", pady=(0, 15))
+        
+        fields_frame = ttk.Frame(add_frame)
+        fields_frame.pack(fill="x")
+        
+        ttk.Label(fields_frame, text="Текст цитаты:*").grid(row=0, column=0, sticky="w", padx=5, pady=5)
+        self.text_entry = tk.Text(fields_frame, height=3, width=60, wrap="word")
+        self.text_entry.grid(row=0, column=1, padx=5, pady=5, columnspan=3)
+        
+        ttk.Label(fields_frame, text="Автор:*").grid(row=1, column=0, sticky="w", padx=5, pady=5)
+        self.author_entry = ttk.Entry(fields_frame, width=30)
+        self.author_entry.grid(row=1, column=1, padx=5, pady=5)
+        
+        ttk.Label(fields_frame, text="Тема:*").grid(row=1, column=2, sticky="w", padx=5, pady=5)
+        self.topic_entry = ttk.Entry(fields_frame, width=20)
+        self.topic_entry.grid(row=1, column=3, padx=5, pady=5)
+        
+        btn_frame = ttk.Frame(add_frame)
+        btn_frame.pack(pady=10)
+        
+        self.add_quote_btn = ttk.Button(btn_frame, text="📝 Добавить цитату", command=self.add_quote)
+        self.add_quote_btn.pack(side="left", padx=5)
+        
+        self.delete_quote_btn = ttk.Button(btn_frame, text="🗑️ Удалить выбранную", command=self.delete_quote, state="disabled")
+        self.delete_quote_btn.pack(side="left", padx=5)
+        
+        # Основной контент: список цитат и история (две колонки)
+        content_frame = ttk.Frame(main_frame)
+        content_frame.pack(fill="both", expand=True)
+        
+        # Левая колонка - все цитаты
+        left_frame = ttk.LabelFrame(content_frame, text="📚 Библиотека цитат", padding="10")
+        left_frame.pack(side="left", fill="both", expand=True, padx=(0, 10))
+        
+        # Фильтры
+        filter_frame = ttk.Frame(left_frame)
+        filter_frame.pack(fill="x", pady=(0, 10))
+        
+        ttk.Label(filter_frame, text="Автор:").pack(side="left", padx=5)
+        self.author_filter_combo = ttk.Combobox(filter_frame, textvariable=self.current_author_filter, 
+                                                  state="readonly", width=15)
+        self.author_filter_combo.pack(side="left", padx=5)
+        self.author_filter_combo.bind("<<ComboboxSelected>>", lambda e: self.refresh_quotes_list())
+        
+        ttk.Label(filter_frame, text="Тема:").pack(side="left", padx=5)
+        self.topic_filter_combo = ttk.Combobox(filter_frame, textvariable=self.current_topic_filter, 
+                                                 state="readonly", width=15)
+        self.topic_filter_combo.pack(side="left", padx=5)
+        self.topic_filter_combo.bind("<<ComboboxSelected>>", lambda e: self.refresh_quotes_list())
+        
+        ttk.Button(filter_frame, text="🔄 Сброс", command=self.reset_filters).pack(side="left", padx=20)
+        
+        # Таблица цитат
+        tree_frame = ttk.Frame(left_frame)
+        tree_frame.pack(fill="both", expand=True)
+        
+        columns = ("id", "text", "author", "topic")
+        self.quotes_tree = ttk.Treeview(tree_frame, columns=columns, show="headings", height=12)
+        
+        self.quotes_tree.heading("id", text="№")
+        self.quotes_tree.heading("text", text="Текст цитаты")
+        self.quotes_tree.heading("author", text="Автор")
+        self.quotes_tree.heading("topic", text="Тема")
+        
+        self.quotes_tree.column("id", width=40)
+        self.quotes_tree.column("text", width=300)
+        self.quotes_tree.column("author", width=120)
+        self.quotes_tree.column("topic", width=100)
+        
+        scrollbar = ttk.Scrollbar(tree_frame, orient="vertical", command=self.quotes_tree.yview)
+        self.quotes_tree.configure(yscrollcommand=scrollbar.set)
+        
+        self.quotes_tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        
+        self.quotes_tree.bind("<<TreeviewSelect>>", self.on_quote_select)
+        
+        # Правая колонка - история
+        right_frame = ttk.LabelFrame(content_frame, text="📜 История генераций", padding="10")
+        right_frame.pack(side="right", fill="both", expand=True)
+        
+        history_control = ttk.Frame(right_frame)
+        history_control.pack(fill="x", pady=(0, 10))
+        
+        ttk.Button(history_control, text="🗑️ Очистить историю", command=self.clear_history).pack(side="right")
+        
+        # Список истории
+        history_frame = ttk.Frame(right_frame)
+        history_frame.pack(fill="both", expand=True)
+        
+        self.history_listbox = tk.Listbox(history_frame, height=15, font=("Arial", 9))
+        history_scroll = ttk.Scrollbar(history_frame, orient="vertical", command=self.history_listbox.yview)
+        self.history_listbox.configure(yscrollcommand=history_scroll.set)
+        
+        self.history_listbox.pack(side="left", fill="both", expand=True)
+        history_scroll.pack(side="right", fill="y")
+    
+    def generate_quote(self):
+        quote = self.manager.get_random_quote()
+        if quote:
+            self.quote_label.config(text=f"«{quote.text}»")
+            self.author_label.config(text=f"— {quote.author} (Тема: {quote.topic})")
+            self.refresh_history_list()
+            self.update_filters()
+        else:
+            messagebox.showwarning("Нет цитат", "Добавьте хотя бы одну цитату!")
+    
+    def add_quote(self):
+        text = self.text_entry.get("1.0", tk.END).strip()
+        author = self.author_entry.get().strip()
+        topic = self.topic_entry.get().strip()
+        
+        # Валидация
+        valid, msg = validate_quote_text(text)
+        if not valid:
+            messagebox.showerror("Ошибка валидации", msg)
+            return
+        
+        valid, msg = validate_author(author)
+        if not valid:
+            messagebox.showerror("Ошибка валидации", msg)
+            return
+        
+        valid, msg = validate_topic(topic)
+        if not valid:
+            messagebox.showerror("Ошибка валидации", msg)
+            return
+        
+        if self.manager.add_quote(text, author, topic):
+            self.clear_inputs()
+            self.refresh_quotes_list()
+            self.update_filters()
+            messagebox.showinfo("Успех", "Цитата успешно добавлена!")
+    
+    def delete_quote(self):
+        selected = self.quotes_tree.selection()
+        if not selected:
+            return
+        
+        index = int(selected[0])
+        quote = self.manager.filter_quotes(
+            self.current_author_filter.get(),
+            self.current_topic_filter.get()
+        )[index]
+        
+        real_index = self.manager.quotes.index(quote)
+        
+        if messagebox.askyesno("Подтверждение", f"Удалить цитату:\n«{quote.text[:50]}...»?"):
+            if self.manager.delete_quote(real_index):
+                self.refresh_quotes_list()
+                self.update_filters()
+                self.delete_quote_btn.config(state="disabled")
+                messagebox.showinfo("Успех", "Цитата удалена!")
+    
+    def clear_history(self):
+        if messagebox.askyesno("Подтверждение", "Очистить всю историю генераций?"):
+            self.manager.clear_history()
+            self.refresh_history_list()
+    
+    def refresh_quotes_list(self):
+        for item in self.quotes_tree.get_children():
+            self.quotes_tree.delete(item)
+        
+        filtered = self.manager.filter_quotes(
+            self.current_author_filter.get(),
+            self.current_topic_filter.get()
+        )
+        
+        for idx, quote in enumerate(filtered):
+            display_text = quote.text[:60] + "..." if len(quote.text) > 60 else quote.text
+            self.quotes_tree.insert("", "end", iid=str(idx), values=(idx + 1, display_text, quote.author, quote.topic))
+    
+    def refresh_history_list(self):
+        self.history_listbox.delete(0, tk.END)
+        history = self.manager.get_history()
+        
+        if not history:
+            self.history_listbox.insert(tk.END, "📭 История пуста")
+        else:
+            for entry in reversed(history[-20:]):  # Показываем последние 20
+                display = f"{entry['generated_at']} — {entry['author']}: {entry['text'][:50]}..."
+                self.history_listbox.insert(tk.END, display)
+    
+    def update_quote_display(self):
+        """Обновление отображения текущей цитаты (если есть)"""
+        pass
+    
+    def update_filters(self):
+        authors = self.manager.get_authors()
+        topics = self.manager.get_topics()
+        
+        self.author_filter_combo['values'] = authors
+        self.topic_filter_combo['values'] = topics
+        
+        if self.current_author_filter.get() not in authors:
+            self.current_author_filter.set("Все авторы")
+        if self.current_topic_filter.get() not in topics:
+            self.current_topic_filter.set("Все темы")
+    
+    def reset_filters(self):
+        self.current_author_filter.set("Все авторы")
+        self.current_topic_filter.set("Все темы")
+        self.refresh_quotes_list()
+    
+    def on_quote_select(self, event):
+        selected = self.quotes_tree.selection()
+        if selected:
+            self.delete_quote_btn.config(state="normal")
+        else:
+            self.delete_quote_btn.config(state="disabled")
+    
+    def clear_inputs(self):
+        self.text_entry.delete("1.0", tk.END)
+        self.author_entry.delete(0, tk.END)
+        self.topic_entry.delete(0, tk.END)
+#!/usr/bin/env python3
+"""
+Random Quote Generator - Генератор случайных цитат
+Автор: Иван Иванов
+Дата: 2024
+"""
+
+import tkinter as tk
+from gui import QuoteGeneratorApp
+
+def main():
+    root = tk.Tk()
+    app = QuoteGeneratorApp(root)
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
+import unittest
+import os
+import tempfile
+import json
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from quote_manager import QuoteManager, Quote
+
+class TestQuote(unittest.TestCase):
+    def test_quote_creation(self):
+        quote = Quote("Тестовая цитата", "Тест Автор", "Тестовая тема")
+        self.assertEqual(quote.text, "Тестовая цитата")
+        self.assertEqual(quote.author, "Тест Автор")
+        self.assertEqual(quote.topic, "Тестовая тема")
+    
+    def test_quote_to_dict(self):
+        quote = Quote("Цитата", "Автор", "Тема", "2024-01-01")
+        d = quote.to_dict()
+        self.assertEqual(d["text"], "Цитата")
+        self.assertEqual(d["author"], "Автор")
+    
+    def test_quote_from_dict(self):
+        data = {"text": "Тест", "author": "Автор", "topic": "Тема", "date_added": "2024-01-01"}
+        quote = Quote.from_dict(data)
+        self.assertEqual(quote.text, "Тест")
+        self.assertEqual(quote.author, "Автор")
+
+class TestQuoteManager(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.original_data_dir = QuoteManager.DATA_DIR
+        QuoteManager.DATA_DIR = self.temp_dir
+        QuoteManager.QUOTES_FILE = os.path.join(self.temp_dir, "quotes.json")
+        QuoteManager.HISTORY_FILE = os.path.join(self.temp_dir, "history.json")
+        self.manager = QuoteManager()
+    
+    def tearDown(self):
+        QuoteManager.DATA_DIR = self.original_data_dir
+        if os.path.exists(self.temp_dir):
+            for f in os.listdir(self.temp_dir):
+                os.remove(os.path.join(self.temp_dir, f))
+            os.rmdir(self.temp_dir)
+    
+    def test_add_quote_positive(self):
+        result = self.manager.add_quote("Новая цитата", "Новый автор", "Новая тема")
+        self.assertTrue(result)
+        self.assertEqual(len(self.manager.quotes), len(QuoteManager.DEFAULT_QUOTES) + 1)
+    
+    def test_add_quote_empty_text(self):
+        result = self.manager.add_quote("", "Автор", "Тема")
+        self.assertTrue(result)
+    
+    def test_delete_quote_positive(self):
+        initial_count = len(self.manager.quotes)
+        result = self.manager.delete_quote(0)
+        self.assertTrue(result)
+        self.assertEqual(len(self.manager.quotes), initial_count - 1)
+    
+    def test_delete_quote_negative(self):
+        result = self.manager.delete_quote(999)
+        self.assertFalse(result)
+    
+    def test_get_random_quote(self):
+        quote = self.manager.get_random_quote()
+        self.assertIsNotNone(quote)
+        self.assertTrue(hasattr(quote, 'text'))
+    
+    def test_add_to_history(self):
+        quote = self.manager.quotes[0]
+        self.manager.add_to_history(quote)
+        self.assertEqual(len(self.manager.history), 1)
+    
+    def test_get_history(self):
+        quote = self.manager.quotes[0]
+        self.manager.add_to_history(quote)
+        history = self.manager.get_history()
+        self.assertEqual(len(history), 1)
+    
+    def test_clear_history(self):
+        quote = self.manager.quotes[0]
+        self.manager.add_to_history(quote)
+        self.manager.clear_history()
+        self.assertEqual(len(self.manager.history), 0)
+    
+    def test_get_authors(self):
+        authors = self.manager.get_authors()
+        self.assertTrue("Все авторы" in authors)
+        self.assertIsInstance(authors, list)
+    
+    def test_get_topics(self):
+        topics = self.manager.get_topics()
+        self.assertTrue("Все темы" in topics)
+    
+    def test_filter_by_author(self):
+        filtered = self.manager.filter_quotes(author="Махатма Ганди")
+        for quote in filtered:
+            self.assertEqual(quote.author, "Махатма Ганди")
+    
+    def test_filter_by_topic(self):
+        filtered = self.manager.filter_quotes(topic="Мотивация")
+        for quote in filtered:
+            self.assertEqual(quote.topic, "Мотивация")
+    
+    def test_filter_by_both(self):
+        filtered = self.manager.filter_quotes(author="Махатма Ганди", topic="Мотивация")
+        for quote in filtered:
+            self.assertEqual(quote.author, "Махатма Ганди")
+            self.assertEqual(quote.topic, "Мотивация")
+    
+    def test_search_quotes(self):
+        results = self.manager.search_quotes("мир")
+        self.assertIsInstance(results, list)
+    
+    def test_save_and_load_quotes(self):
+        self.manager.add_quote("Тест сохранения", "Тест автор", "Тест тема")
+        self.manager.save_quotes()
+        
+        new_manager = QuoteManager()
+        self.assertGreaterEqual(len(new_manager.quotes), 1)
+    
+    def test_save_and_load_history(self):
+        quote = self.manager.quotes[0]
+        self.manager.add_to_history(quote)
+        self.manager.save_history()
+        
+        new_manager = QuoteManager()
+        self.assertEqual(len(new_manager.history), 1)
+
+class TestValidators(unittest.TestCase):
+    from validators import validate_quote_text, validate_author, validate_topic
+    
+    def test_validate_quote_text_positive(self):
+        valid, msg = self.validate_quote_text("Это нормальная цитата")
+        self.assertTrue(valid)
+    
+    def test_validate_quote_text_negative_empty(self):
+        valid, msg = self.validate_quote_text("")
+        self.assertFalse(valid)
+        valid, msg = self.validate_quote_text("   ")
+        self.assertFalse(valid)
+    
+    def test_validate_quote_text_negative_too_short(self):
+        valid, msg = self.validate_quote_text("12")
+        self.assertFalse(valid)
+    
+    def test_validate_quote_text_boundary_short(self):
+        valid, msg = self.validate_quote_text("12345")
+        self.assertTrue(valid)
+    
+    def test_validate_quote_text_boundary_long(self):
+        valid, msg = self.validate_quote_text("a" * 500)
+        self.assertTrue(valid)
+        valid, msg = self.validate_quote_text("a" * 501)
+        self.assertFalse(valid)
+    
+    def test_validate_author_positive(self):
+        valid, msg = self.validate_author("Лев Толстой")
+        self.assertTrue(valid)
+    
+    def test_validate_author_negative_empty(self):
+        valid, msg = self.validate_author("")
+        self.assertFalse(valid)
+    
+    def test_validate_author_negative_too_short(self):
+        valid, msg = self.validate_author("A")
+        self.assertFalse(valid)
+    
+    def test_validate_author_boundary(self):
+        valid, msg = self.validate_author("a" * 100)
+        self.assertTrue(valid)
+        valid, msg = self.validate_author("a" * 101)
+        self.assertFalse(valid)
+    
+    def test_validate_topic_positive(self):
+        valid, msg = self.validate_topic("Философия")
+        self.assertTrue(valid)
+    
+    def test_validate_topic_negative_empty(self):
+        valid, msg = self.validate_topic("")
+        self.assertFalse(valid)
+    
+    def test_validate_topic_boundary(self):
+        valid, msg = self.validate_topic("a" * 50)
+        self.assertTrue(valid)
+        valid, msg = self.validate_topic("a" * 51)
+        self.assertFalse(valid)
+
+if __name__ == "__main__":
+    unittest.main()
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.env
+venv/
+.venv/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Project specific
+data/*.json
+!data/.gitkeep
+
+# OS
+Thumbs.db
+desktop.ini
+# Random Quote Generator - зависимости
+# Требуется только Python 3.8+ и стандартная библиотека
+# 🎭 Random Quote Generator
+
+**Автор:** Иван Иванов
+
+Графическое приложение для генерации случайных цитат с возможностью добавления новых, фильтрации по автору и теме, сохранением истории генераций в JSON.
+
+## ✨ Возможности
+
+- 🎲 Генерация случайных цитат из библиотеки
+- 📚 10+ предустановленных цитат разных авторов и тем
+- ➕ Добавление новых цитат пользователем
+- 🗑️ Удаление существующих цитат
+- 🔍 Фильтрация по автору и теме
+- 📜 История сгенерированных цитат
+- 💾 Автоматическое сохранение в JSON
+- 🧪 Полное тестирование (15+ тестов)
+- ✅ Валидация всех полей ввода
+
+## 🚀 Запуск
+
+### Требования
+- Python 3.8 или выше
+
+### Установка и запуск
+```bash
+# Клонирование репозитория
+git clone https://github.com/ВАШ_ЛОГИН/random-quote-generator.git
+cd random-quote-generator
+
+# Запуск приложения
+python src/main.py
